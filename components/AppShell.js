@@ -9,7 +9,7 @@ export default function AppShell({ children }) {
 
   function handleResetDemo() {
     const confirmed = window.confirm(
-      "Reset the demo? This restores the original five projects and three students, and clears all applications."
+      "Reset the demo? This restores the original projects, students, and Learning Lab sample, including Sarah Chen's example membership on the manufacturing quality project. Other applications in this browser will be cleared."
     );
     if (!confirmed) return;
     resetDemoData();

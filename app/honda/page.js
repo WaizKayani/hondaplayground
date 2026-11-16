@@ -1,7 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import LearningLab from "../../components/LearningLab";
 import { CATEGORIES } from "../../data/projects";
+import {
+  getProgress,
+  getRegistrations,
+  getResources,
+  getSessions,
+} from "../../lib/learning";
+import {
+  getAcceptedMembers,
+  progressSummary,
+  sessionsForParticipant,
+} from "../../lib/learning-rules";
 import {
   createId,
   getApplications,
@@ -35,11 +47,20 @@ export default function HondaPage() {
   const [projectForm, setProjectForm] = useState(emptyProjectForm);
   const [message, setMessage] = useState(null);
   const [selectedApplicationId, setSelectedApplicationId] = useState(null);
+  const [labProjectId, setLabProjectId] = useState(null);
+  const [resources, setResources] = useState([]);
+  const [sessions, setSessions] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [progress, setProgress] = useState([]);
 
   useEffect(() => {
     setProjects(getProjects());
     setStudents(getStudents());
     setApplications(getApplications());
+    setResources(getResources());
+    setSessions(getSessions());
+    setRegistrations(getRegistrations());
+    setProgress(getProgress());
     setReady(true);
   }, []);
 
@@ -51,6 +72,22 @@ export default function HondaPage() {
     setProjects(getProjects());
     setStudents(getStudents());
     setApplications(getApplications());
+    setResources(getResources());
+    setSessions(getSessions());
+    setRegistrations(getRegistrations());
+    setProgress(getProgress());
+  }
+
+  function openLearningLab(projectId) {
+    setLabProjectId(projectId);
+    setView("projects");
+    setShowProjectForm(false);
+    setMessage(null);
+  }
+
+  function closeLearningLab() {
+    setLabProjectId(null);
+    refreshFromStorage();
   }
 
   function openProjectsCount() {
@@ -272,16 +309,10 @@ export default function HondaPage() {
 
   function projectTeams() {
     return projects
-      .map((project) => {
-        const acceptedApps = applications.filter(
-          (app) =>
-            app.projectId === project.id && app.status === "Accepted"
-        );
-        const members = acceptedApps
-          .map((app) => getStudent(app.studentId))
-          .filter(Boolean);
-        return { project, members };
-      })
+      .map((project) => ({
+        project,
+        members: getAcceptedMembers(project.id, applications, students),
+      }))
       .filter((team) => team.members.length > 0);
   }
 
@@ -298,14 +329,16 @@ export default function HondaPage() {
   const selectedApplication = applications.find(
     (app) => app.id === selectedApplicationId
   );
+  const labProject =
+    projects.find((project) => project.id === labProjectId) || null;
 
   return (
     <main>
       <div className="panel">
         <h1 className="panel-title">Honda Dashboard</h1>
         <p className="panel-subtitle">
-          Review projects, applications, and student teams for this prototype
-          demo.
+          Review projects, applications, and student teams. Open a project
+          Learning Lab to manage preparation materials, sessions, and progress.
         </p>
       </div>
 
@@ -315,6 +348,7 @@ export default function HondaPage() {
           className={view === "dashboard" ? "active" : ""}
           onClick={() => {
             setView("dashboard");
+            setLabProjectId(null);
             refreshFromStorage();
           }}
         >
@@ -326,6 +360,7 @@ export default function HondaPage() {
           onClick={() => {
             setView("projects");
             setShowProjectForm(false);
+            setLabProjectId(null);
             refreshFromStorage();
           }}
         >
@@ -337,6 +372,7 @@ export default function HondaPage() {
           onClick={() => {
             setView("applications");
             setSelectedApplicationId(null);
+            setLabProjectId(null);
             refreshFromStorage();
           }}
         >
@@ -347,6 +383,7 @@ export default function HondaPage() {
           className={view === "teams" ? "active" : ""}
           onClick={() => {
             setView("teams");
+            setLabProjectId(null);
             refreshFromStorage();
           }}
         >
@@ -389,7 +426,33 @@ export default function HondaPage() {
         </div>
       )}
 
-      {view === "projects" && (
+      {view === "projects" && labProjectId && (
+        <div className="panel">
+          <div className="btn-group" style={{ marginBottom: "1rem" }}>
+            <button type="button" className="btn btn-outline" onClick={closeLearningLab}>
+              Back to Projects
+            </button>
+          </div>
+          {labProject ? (
+            <>
+              <h2 className="panel-title">{labProject.title}</h2>
+              <LearningLab
+                key={labProject.id}
+                project={labProject}
+                mode="honda"
+                student={null}
+                students={students}
+                applications={applications}
+                onUpdated={refreshFromStorage}
+              />
+            </>
+          ) : (
+            <div className="empty-state">This project is no longer available.</div>
+          )}
+        </div>
+      )}
+
+      {view === "projects" && !labProjectId && (
         <>
           <div className="panel">
             <div
@@ -639,6 +702,13 @@ export default function HondaPage() {
                           >
                             Mark {project.status === "open" ? "Closed" : "Open"}
                           </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline"
+                            onClick={() => openLearningLab(project.id)}
+                          >
+                            Learning Lab
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -687,6 +757,9 @@ export default function HondaPage() {
                       >
                         {selectedApplication.status}
                       </span>
+                      {selectedApplication.example && (
+                        <span className="example-note"> Example</span>
+                      )}
                     </p>
                     <p>
                       <strong>Submitted:</strong>{" "}
@@ -781,6 +854,9 @@ export default function HondaPage() {
                             >
                               {app.status}
                             </span>
+                            {app.example && (
+                              <div className="example-note">Example</div>
+                            )}
                           </td>
                           <td>
                             <div className="inline-actions">
@@ -834,6 +910,15 @@ export default function HondaPage() {
             projectTeams().map(({ project, members }) => (
               <div key={project.id} className="team-card">
                 <h3>{project.title}</h3>
+                <div className="btn-group" style={{ marginBottom: "0.75rem" }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => openLearningLab(project.id)}
+                  >
+                    View learning progress
+                  </button>
+                </div>
                 <div className="table-wrap">
                   <table>
                     <thead>
@@ -841,19 +926,54 @@ export default function HondaPage() {
                         <th>Student</th>
                         <th>Major</th>
                         <th>Skills</th>
+                        <th>Resources completed</th>
+                        <th>Sessions</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {members.map((student) => (
-                        <tr key={student.id}>
-                          <td>{student.name}</td>
-                          <td>{student.major}</td>
-                          <td>{student.skills.join(", ") || "None listed"}</td>
-                        </tr>
-                      ))}
+                      {members.map((student) => {
+                        const summary = progressSummary(
+                          resources,
+                          progress,
+                          student.id,
+                          project.id
+                        );
+                        const registered = sessionsForParticipant(
+                          sessions,
+                          registrations,
+                          student.id,
+                          project.id
+                        );
+                        return (
+                          <tr key={student.id}>
+                            <td>
+                              {student.name}
+                              {student.example && (
+                                <div className="example-note">Example</div>
+                              )}
+                            </td>
+                            <td>{student.major}</td>
+                            <td>{student.skills.join(", ") || "None listed"}</td>
+                            <td>
+                              {summary.total === 0
+                                ? "No resources yet"
+                                : `${summary.completed} of ${summary.total} (${summary.percent}%)`}
+                            </td>
+                            <td>
+                              {registered.length === 0
+                                ? "None"
+                                : registered.map((session) => session.title).join(", ")}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
+                <p className="disclaimer" style={{ marginTop: "0.75rem" }}>
+                  Progress is the share of resources marked complete. It does
+                  not verify technical proficiency.
+                </p>
               </div>
             ))
           )}

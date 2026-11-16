@@ -7,7 +7,8 @@ export default function HomePage() {
         <h1>Honda × OSU AI Playground</h1>
         <p>
           Connecting OSU students with real-world engineering opportunities at
-          Honda.
+          Honda. Each project includes a Learning Lab for shared preparation,
+          training, and progress.
         </p>
         <div className="landing-actions">
           <Link href="/student/select-profile" className="btn">

@@ -3,8 +3,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import LearningLab from "../../components/LearningLab";
 import ProjectCard from "../../components/ProjectCard";
 import { CATEGORIES } from "../../data/projects";
+import {
+  getProgress,
+  getRegistrations,
+  getResources,
+  getSessions,
+} from "../../lib/learning";
+import {
+  progressSummary,
+  sessionsForParticipant,
+} from "../../lib/learning-rules";
 import {
   createId,
   getApplications,
@@ -28,6 +39,11 @@ export default function StudentPage() {
   const [interestMessage, setInterestMessage] = useState("");
   const [message, setMessage] = useState(null);
   const [activeSection, setActiveSection] = useState("projects");
+  const [projectTab, setProjectTab] = useState("overview");
+  const [resources, setResources] = useState([]);
+  const [sessions, setSessions] = useState([]);
+  const [registrations, setRegistrations] = useState([]);
+  const [progress, setProgress] = useState([]);
 
   useEffect(() => {
     const loadedProjects = getProjects();
@@ -50,8 +66,19 @@ export default function StudentPage() {
     setProjects(loadedProjects);
     setSelectedStudent(student);
     setApplications(loadedApplications);
+    setResources(getResources());
+    setSessions(getSessions());
+    setRegistrations(getRegistrations());
+    setProgress(getProgress());
     setReady(true);
   }, [router]);
+
+  function reloadLearning() {
+    setResources(getResources());
+    setSessions(getSessions());
+    setRegistrations(getRegistrations());
+    setProgress(getProgress());
+  }
 
   function showNotice(text, type = "info") {
     setMessage({ text, type });
@@ -85,8 +112,9 @@ export default function StudentPage() {
     });
   }
 
-  function openProjectDetails(project) {
+  function openProjectDetails(project, tab = "overview") {
     setSelectedProject(project);
+    setProjectTab(tab);
     setShowApplyForm(false);
     setInterestMessage("");
     setMessage(null);
@@ -95,6 +123,7 @@ export default function StudentPage() {
 
   function closeProjectDetails() {
     setSelectedProject(null);
+    setProjectTab("overview");
     setShowApplyForm(false);
     setInterestMessage("");
   }
@@ -184,6 +213,14 @@ export default function StudentPage() {
     return myApplications().filter((app) => app.status === "Accepted");
   }
 
+  function studentsForLab() {
+    return selectedStudent ? [selectedStudent] : [];
+  }
+
+  function resourceCount(projectId) {
+    return resources.filter((item) => item.projectId === projectId).length;
+  }
+
   if (!ready || !selectedStudent) {
     return (
       <main>
@@ -203,7 +240,8 @@ export default function StudentPage() {
           <div>
             <h1 className="panel-title">Explore Honda Projects</h1>
             <p className="panel-subtitle">
-              Find projects that match your skills and interests.
+              Find projects that match your skills and interests. Open a Learning
+              Lab to prepare before you apply.
             </p>
           </div>
           <div className="student-identity">
@@ -313,79 +351,126 @@ export default function StudentPage() {
                 </button>
               </div>
               <h2 className="panel-title">{selectedProject.title}</h2>
-              <div className="detail-block">
-                <p>{selectedProject.description}</p>
-                <p>
-                  <strong>Categories:</strong>{" "}
-                  {selectedProject.categories.join(", ")}
-                </p>
-                <p>
-                  <strong>Required skills:</strong>{" "}
-                  {selectedProject.skills.join(", ")}
-                </p>
-                <p>
-                  <strong>Weekly hours:</strong> {selectedProject.weeklyHours}
-                </p>
-                <p>
-                  <strong>Duration:</strong> {selectedProject.duration}
-                </p>
-                <p>
-                  <strong>Available positions:</strong>{" "}
-                  {getAvailablePositions(selectedProject, applications)}
-                </p>
-                <p>
-                  <strong>Expected outcome:</strong>{" "}
-                  {selectedProject.expectedOutcome}
-                </p>
-                <p
-                  className={
-                    selectedProject.status === "open"
-                      ? "status-open"
-                      : "status-closed"
-                  }
+              <div className="sub-nav" role="tablist" aria-label="Project">
+                <button
+                  type="button"
+                  className={projectTab === "overview" ? "active" : ""}
+                  onClick={() => setProjectTab("overview")}
                 >
-                  Status: {selectedProject.status === "open" ? "Open" : "Closed"}
-                </p>
+                  Overview
+                </button>
+                <button
+                  type="button"
+                  className={projectTab === "learning" ? "active" : ""}
+                  onClick={() => setProjectTab("learning")}
+                >
+                  Learning Lab
+                </button>
               </div>
 
-              {!showApplyForm && (
-                <button type="button" className="btn" onClick={startApply}>
-                  Apply to Project
-                </button>
-              )}
-
-              {showApplyForm && (
-                <form className="form-grid" onSubmit={submitApplication}>
-                  <h3 className="section-title">Application</h3>
-                  <p className="muted">
-                    Applying as <strong>{selectedStudent.name}</strong>
-                  </p>
-                  <div className="form-row">
-                    <label className="form-label" htmlFor="interest-message">
-                      Why are you interested in this project?
-                    </label>
-                    <textarea
-                      id="interest-message"
-                      value={interestMessage}
-                      onChange={(event) =>
-                        setInterestMessage(event.target.value)
+              {projectTab === "overview" && (
+                <>
+                  <div className="detail-block">
+                    <p>{selectedProject.description}</p>
+                    <p>
+                      <strong>Categories:</strong>{" "}
+                      {selectedProject.categories.join(", ")}
+                    </p>
+                    <p>
+                      <strong>Required skills:</strong>{" "}
+                      {selectedProject.skills.join(", ")}
+                    </p>
+                    <p>
+                      <strong>Weekly hours:</strong> {selectedProject.weeklyHours}
+                    </p>
+                    <p>
+                      <strong>Duration:</strong> {selectedProject.duration}
+                    </p>
+                    <p>
+                      <strong>Available positions:</strong>{" "}
+                      {getAvailablePositions(selectedProject, applications)}
+                    </p>
+                    <p>
+                      <strong>Expected outcome:</strong>{" "}
+                      {selectedProject.expectedOutcome}
+                    </p>
+                    <p
+                      className={
+                        selectedProject.status === "open"
+                          ? "status-open"
+                          : "status-closed"
                       }
-                      required
-                    />
+                    >
+                      Status:{" "}
+                      {selectedProject.status === "open" ? "Open" : "Closed"}
+                    </p>
                   </div>
+
                   <div className="btn-group">
-                    <button type="submit" className="btn">
-                      Submit Application
-                    </button>
+                    {!showApplyForm && (
+                      <button type="button" className="btn" onClick={startApply}>
+                        Apply to Project
+                      </button>
+                    )}
                     <button
                       type="button"
-                      className="btn btn-outline"
-                      onClick={() => setShowApplyForm(false)}
+                      className="btn btn-secondary"
+                      onClick={() => setProjectTab("learning")}
                     >
-                      Cancel
+                      View preparation materials
                     </button>
                   </div>
-                </form>
+
+                  {showApplyForm && (
+                    <form
+                      className="form-grid"
+                      onSubmit={submitApplication}
+                      style={{ marginTop: "1rem" }}
+                    >
+                      <h3 className="section-title">Application</h3>
+                      <p className="muted">
+                        Applying as <strong>{selectedStudent.name}</strong>
+                      </p>
+                      <div className="form-row">
+                        <label className="form-label" htmlFor="interest-message">
+                          Why are you interested in this project?
+                        </label>
+                        <textarea
+                          id="interest-message"
+                          value={interestMessage}
+                          onChange={(event) =>
+                            setInterestMessage(event.target.value)
+                          }
+                          required
+                        />
+                      </div>
+                      <div className="btn-group">
+                        <button type="submit" className="btn">
+                          Submit Application
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          onClick={() => setShowApplyForm(false)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </>
+              )}
+
+              {projectTab === "learning" && (
+                <LearningLab
+                  key={`${selectedProject.id}-${selectedStudent.id}`}
+                  project={selectedProject}
+                  mode="student"
+                  student={selectedStudent}
+                  students={studentsForLab()}
+                  applications={applications}
+                  onUpdated={reloadLearning}
+                />
               )}
             </div>
           ) : visibleProjects.length === 0 ? (
@@ -402,7 +487,9 @@ export default function StudentPage() {
                     project,
                     applications
                   )}
+                  resourceCount={resourceCount(project.id)}
                   onViewDetails={openProjectDetails}
+                  onOpenLearning={(item) => openProjectDetails(item, "learning")}
                 />
               ))}
             </div>
@@ -444,11 +531,32 @@ export default function StudentPage() {
                         >
                           {app.status}
                         </span>
+                        {app.example && (
+                          <div className="example-note">
+                            Example membership for the Learning Lab demo.
+                          </div>
+                        )}
                         {app.status === "Accepted" && (
                           <div className="meta-row">
                             You have been selected for this project.
                           </div>
                         )}
+                        {app.status === "Accepted" &&
+                          projects.some((item) => item.id === app.projectId) && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-small"
+                              style={{ marginTop: "0.45rem" }}
+                              onClick={() =>
+                                openProjectDetails(
+                                  projects.find((item) => item.id === app.projectId),
+                                  "learning"
+                                )
+                              }
+                            >
+                              Learning Lab
+                            </button>
+                          )}
                       </td>
                     </tr>
                   ))}
@@ -482,6 +590,42 @@ export default function StudentPage() {
                       <strong>Weekly hours:</strong> {project.weeklyHours}
                     </div>
                     <div className="status-accepted">Accepted</div>
+                    {app.example && (
+                      <div className="example-note">
+                        Example membership for the Learning Lab demo.
+                      </div>
+                    )}
+                    <div className="meta-row">
+                      <strong>Learning progress:</strong>{" "}
+                      {(() => {
+                        const summary = progressSummary(
+                          resources,
+                          progress,
+                          selectedStudent.id,
+                          project.id
+                        );
+                        if (summary.total === 0) {
+                          return "No resources to track yet.";
+                        }
+                        return `${summary.completed} of ${summary.total} resources marked complete (${summary.percent}%).`;
+                      })()}
+                    </div>
+                    <div className="meta-row">
+                      <strong>Registered sessions:</strong>{" "}
+                      {sessionsForParticipant(
+                        sessions,
+                        registrations,
+                        selectedStudent.id,
+                        project.id
+                      ).length}
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => openProjectDetails(project, "learning")}
+                    >
+                      Open Learning Lab
+                    </button>
                   </article>
                 );
               })}

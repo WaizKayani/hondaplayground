@@ -1,7 +1,9 @@
 export default function ProjectCard({
   project,
   availablePositions,
+  resourceCount,
   onViewDetails,
+  onOpenLearning,
 }) {
   return (
     <article className="project-card">
@@ -33,7 +35,17 @@ export default function ProjectCard({
       >
         {project.status === "open" ? "Open" : "Closed"}
       </div>
-      <div>
+      {typeof resourceCount === "number" && (
+        <div className="meta-row">
+          <strong>Learning Lab:</strong>{" "}
+          {resourceCount === 0
+            ? "No preparation resources yet"
+            : `${resourceCount} preparation resource${
+                resourceCount === 1 ? "" : "s"
+              }`}
+        </div>
+      )}
+      <div className="btn-group">
         <button
           type="button"
           className="btn btn-secondary"
@@ -41,6 +53,15 @@ export default function ProjectCard({
         >
           View Details
         </button>
+        {onOpenLearning && (
+          <button
+            type="button"
+            className="btn btn-outline"
+            onClick={() => onOpenLearning(project)}
+          >
+            Learning Lab
+          </button>
+        )}
       </div>
     </article>
   );
