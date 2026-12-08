@@ -4,25 +4,18 @@ import { useEffect, useState } from "react";
 import LearningLab from "../../components/LearningLab";
 import { CATEGORIES } from "../../data/projects";
 import {
-  getProgress,
-  getRegistrations,
-  getResources,
-  getSessions,
-} from "../../lib/learning";
+  createProject,
+  loadState,
+  setApplicationStatus,
+  setProjectStatus,
+  updateProject,
+} from "../../lib/api";
 import {
   getAcceptedMembers,
   progressSummary,
   sessionsForParticipant,
 } from "../../lib/learning-rules";
-import {
-  createId,
-  getApplications,
-  getAvailablePositions,
-  getProjects,
-  getStudents,
-  saveApplications,
-  saveProjects,
-} from "../../lib/storage";
+import { getAvailablePositions } from "../../lib/storage";
 
 const emptyProjectForm = {
   title: "",
@@ -52,30 +45,46 @@ export default function HondaPage() {
   const [sessions, setSessions] = useState([]);
   const [registrations, setRegistrations] = useState([]);
   const [progress, setProgress] = useState([]);
+  const [loadError, setLoadError] = useState("");
+
+  function applyState(state) {
+    setProjects(state.projects);
+    setStudents(state.students);
+    setApplications(state.applications);
+    setResources(state.resources);
+    setSessions(state.sessions);
+    setRegistrations(state.registrations);
+    setProgress(state.progress);
+  }
 
   useEffect(() => {
-    setProjects(getProjects());
-    setStudents(getStudents());
-    setApplications(getApplications());
-    setResources(getResources());
-    setSessions(getSessions());
-    setRegistrations(getRegistrations());
-    setProgress(getProgress());
-    setReady(true);
+    let cancelled = false;
+    loadState().then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        setLoadError(result.error);
+        setReady(true);
+        return;
+      }
+      applyState(result);
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function showNotice(text, type = "info") {
     setMessage({ text, type });
   }
 
-  function refreshFromStorage() {
-    setProjects(getProjects());
-    setStudents(getStudents());
-    setApplications(getApplications());
-    setResources(getResources());
-    setSessions(getSessions());
-    setRegistrations(getRegistrations());
-    setProgress(getProgress());
+  async function refreshFromStorage() {
+    const result = await loadState();
+    if (!result.ok) {
+      showNotice(result.error, "error");
+      return;
+    }
+    applyState(result);
   }
 
   function openLearningLab(projectId) {
@@ -141,7 +150,7 @@ export default function HondaPage() {
     setMessage(null);
   }
 
-  function saveProject(event) {
+  async function saveProject(event) {
     event.preventDefault();
 
     if (!projectForm.title.trim() || !projectForm.description.trim()) {
@@ -170,9 +179,8 @@ export default function HondaPage() {
       status: projectForm.status,
     };
 
-    let updatedProjects;
+    const wasEditing = Boolean(editingProjectId);
     if (editingProjectId) {
-      const existing = projects.find((item) => item.id === editingProjectId);
       const acceptedCount = applications.filter(
         (app) =>
           app.projectId === editingProjectId && app.status === "Accepted"
@@ -184,32 +192,22 @@ export default function HondaPage() {
         );
         return;
       }
-      updatedProjects = projects.map((project) =>
-        project.id === editingProjectId
-          ? { ...existing, ...projectData }
-          : project
-      );
-    } else {
-      updatedProjects = [
-        ...projects,
-        {
-          id: createId("proj"),
-          ...projectData,
-        },
-      ];
     }
 
-    setProjects(updatedProjects);
-    saveProjects(updatedProjects);
+    const result = editingProjectId
+      ? await updateProject(editingProjectId, projectData)
+      : await createProject(projectData);
+    if (!result.ok) {
+      showNotice(result.error, "error");
+      return;
+    }
+    applyState(result.state);
     setShowProjectForm(false);
     setEditingProjectId(null);
-    showNotice(
-      editingProjectId ? "Project updated." : "Project created.",
-      "success"
-    );
+    showNotice(wasEditing ? "Project updated." : "Project created.", "success");
   }
 
-  function toggleProjectStatus(project) {
+  async function toggleProjectStatus(project) {
     const acceptedCount = applications.filter(
       (app) => app.projectId === project.id && app.status === "Accepted"
     ).length;
@@ -223,11 +221,12 @@ export default function HondaPage() {
       return;
     }
 
-    const updatedProjects = projects.map((item) =>
-      item.id === project.id ? { ...item, status: nextStatus } : item
-    );
-    setProjects(updatedProjects);
-    saveProjects(updatedProjects);
+    const result = await setProjectStatus(project.id, nextStatus);
+    if (!result.ok) {
+      showNotice(result.error, "error");
+      return;
+    }
+    applyState(result.state);
     showNotice(
       nextStatus === "open" ? "Project marked open." : "Project marked closed.",
       "success"
@@ -242,7 +241,7 @@ export default function HondaPage() {
     return projects.find((project) => project.id === projectId) || null;
   }
 
-  function acceptApplication(application) {
+  async function acceptApplication(application) {
     const project = getProject(application.projectId);
     if (!project) {
       showNotice("Project not found.", "error");
@@ -275,35 +274,27 @@ export default function HondaPage() {
       return;
     }
 
-    const updatedApplications = applications.map((app) =>
-      app.id === application.id ? { ...app, status: "Accepted" } : app
-    );
-    setApplications(updatedApplications);
-    saveApplications(updatedApplications);
-
-    const remaining = getAvailablePositions(project, updatedApplications);
-    if (remaining <= 0) {
-      const updatedProjects = projects.map((item) =>
-        item.id === project.id ? { ...item, status: "closed" } : item
-      );
-      setProjects(updatedProjects);
-      saveProjects(updatedProjects);
+    const result = await setApplicationStatus(application.id, "Accepted");
+    if (!result.ok) {
+      showNotice(result.error, "error");
+      return;
     }
-
+    applyState(result.state);
     showNotice("Application accepted.", "success");
   }
 
-  function rejectApplication(application) {
+  async function rejectApplication(application) {
     if (application.status === "Rejected") {
       showNotice("This application is already rejected.", "error");
       return;
     }
 
-    const updatedApplications = applications.map((app) =>
-      app.id === application.id ? { ...app, status: "Rejected" } : app
-    );
-    setApplications(updatedApplications);
-    saveApplications(updatedApplications);
+    const result = await setApplicationStatus(application.id, "Rejected");
+    if (!result.ok) {
+      showNotice(result.error, "error");
+      return;
+    }
+    applyState(result.state);
     showNotice("Application rejected.", "success");
   }
 
@@ -321,6 +312,19 @@ export default function HondaPage() {
       <main>
         <div className="panel">
           <p className="muted">Loading Honda dashboard...</p>
+        </div>
+      </main>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <main>
+        <div className="panel">
+          <h1 className="panel-title">Honda Dashboard</h1>
+          <div className="message message-error" role="alert">
+            {loadError}
+          </div>
         </div>
       </main>
     );

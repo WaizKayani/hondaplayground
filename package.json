@@ -2,16 +2,23 @@
   "name": "honda-osu-ai-playground",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev -p 43123",
     "build": "next build",
     "start": "next start -p 43123",
-    "lint": "next lint"
+    "lint": "next lint",
+    "db:migrate": "node scripts/migrate.mjs",
+    "db:seed": "node scripts/seed.mjs",
+    "db:setup": "node scripts/setup-db.mjs",
+    "db:reset": "node scripts/seed.mjs",
+    "test:workflows": "node scripts/test-workflows.mjs"
   },
   "dependencies": {
+    "next": "14.2.35",
+    "pg": "^8.23.1",
     "react": "^18",
-    "react-dom": "^18",
-    "next": "14.2.35"
+    "react-dom": "^18"
   },
   "devDependencies": {
     "eslint": "^8",

@@ -3,12 +3,8 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACADEMIC_YEARS } from "../../../data/students";
-import {
-  createId,
-  getStudents,
-  saveSelectedStudentId,
-  saveStudents,
-} from "../../../lib/storage";
+import { createStudent, loadState } from "../../../lib/api";
+import { saveSelectedStudentId } from "../../../lib/storage";
 
 const emptyProfile = {
   name: "",
@@ -28,8 +24,20 @@ export default function SelectProfilePage() {
   const [message, setMessage] = useState(null);
 
   useEffect(() => {
-    setStudents(getStudents());
-    setReady(true);
+    let cancelled = false;
+    loadState().then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        setMessage({ text: result.error, type: "error" });
+        setReady(true);
+        return;
+      }
+      setStudents(result.students);
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   function parseList(text) {
@@ -44,26 +52,27 @@ export default function SelectProfilePage() {
     router.push("/student");
   }
 
-  function createProfile(event) {
+  async function createProfile(event) {
     event.preventDefault();
     if (!profileForm.name.trim() || !profileForm.major.trim()) {
       setMessage({ text: "Name and major are required.", type: "error" });
       return;
     }
 
-    const newStudent = {
-      id: createId("stu"),
+    const result = await createStudent({
       name: profileForm.name.trim(),
       major: profileForm.major.trim(),
       year: profileForm.year,
       skills: parseList(profileForm.skillsText),
       interests: parseList(profileForm.interestsText),
       availability: profileForm.availability.trim() || "Not specified",
-    };
+    });
+    if (!result.ok) {
+      setMessage({ text: result.error, type: "error" });
+      return;
+    }
 
-    const updatedStudents = [...students, newStudent];
-    saveStudents(updatedStudents);
-    saveSelectedStudentId(newStudent.id);
+    saveSelectedStudentId(result.student.id);
     router.push("/student");
   }
 

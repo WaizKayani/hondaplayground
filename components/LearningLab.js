@@ -8,10 +8,7 @@ import {
   createSession,
   deleteResource,
   deleteSession,
-  getProgress,
-  getRegistrations,
-  getResources,
-  getSessions,
+  loadLearningData,
   registerForSession,
   setResourceCompletion,
   updateResource,
@@ -85,17 +82,39 @@ export default function LearningLab({
   const [editingSessionId, setEditingSessionId] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
 
-  function reload() {
-    setResources(getResources());
-    setSessions(getSessions());
-    setRegistrations(getRegistrations());
-    setProgress(getProgress());
+  function applyLearningState(state) {
+    setResources(state.resources || []);
+    setSessions(state.sessions || []);
+    setRegistrations(state.registrations || []);
+    setProgress(state.progress || []);
+  }
+
+  async function reload() {
+    const result = await loadLearningData();
+    if (!result.ok) {
+      setNotice({ type: "error", text: result.error });
+      return result;
+    }
+    applyLearningState(result);
+    return result;
   }
 
   useEffect(() => {
-    reload();
-    setNow(Date.now());
-    setReady(true);
+    let cancelled = false;
+    setReady(false);
+    loadLearningData().then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        setNotice({ type: "error", text: result.error });
+      } else {
+        applyLearningState(result);
+      }
+      setNow(Date.now());
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [project.id]);
 
   const isMember = isAcceptedMember(applications, project.id, student?.id);
@@ -182,15 +201,18 @@ export default function LearningLab({
     (item) => item.example
   );
 
-  function report(result, successText) {
+  async function report(resultPromise, successText) {
+    const result = await resultPromise;
+    if (result?.state) {
+      applyLearningState(result.state);
+    } else {
+      await reload();
+    }
+    if (onUpdated) onUpdated();
     if (!result.ok) {
       setNotice({ type: "error", text: result.error });
-      reload();
-      if (onUpdated) onUpdated();
       return false;
     }
-    reload();
-    if (onUpdated) onUpdated();
     setNotice({ type: "success", text: successText });
     return true;
   }
@@ -257,7 +279,7 @@ export default function LearningLab({
     });
   }
 
-  function saveResource(event) {
+  async function saveResource(event) {
     event.preventDefault();
     if (!canManage) {
       setNotice({
@@ -270,7 +292,7 @@ export default function LearningLab({
       ? updateResource(editingResourceId, resourceForm)
       : createResource(project.id, resourceForm, selectedContributor);
     if (
-      report(
+      await report(
         result,
         editingResourceId ? "Resource updated." : "Resource added."
       )
@@ -279,7 +301,7 @@ export default function LearningLab({
     }
   }
 
-  function saveSession(event) {
+  async function saveSession(event) {
     event.preventDefault();
     if (!canManage) {
       setNotice({
@@ -292,7 +314,7 @@ export default function LearningLab({
       ? updateSession(editingSessionId, sessionForm)
       : createSession(project.id, sessionForm);
     if (
-      report(
+      await report(
         result,
         editingSessionId ? "Session updated." : "Session added."
       )
@@ -301,22 +323,23 @@ export default function LearningLab({
     }
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     if (!pendingDelete || !canManage) return;
+    const target = pendingDelete;
     const result =
-      pendingDelete.type === "resource"
-        ? deleteResource(pendingDelete.id)
-        : deleteSession(pendingDelete.id);
+      target.type === "resource"
+        ? deleteResource(target.id)
+        : deleteSession(target.id);
     setPendingDelete(null);
-    report(
+    await report(
       result,
-      pendingDelete.type === "resource" ? "Resource removed." : "Session removed."
+      target.type === "resource" ? "Resource removed." : "Session removed."
     );
   }
 
-  function toggleResource(resource, completed) {
+  async function toggleResource(resource, completed) {
     if (!student) return;
-    report(
+    await report(
       setResourceCompletion({
         projectId: project.id,
         resourceId: resource.id,
@@ -327,7 +350,7 @@ export default function LearningLab({
     );
   }
 
-  function register(session) {
+  async function register(session) {
     if (!registrationParticipant) {
       setNotice({
         type: "error",
@@ -335,7 +358,7 @@ export default function LearningLab({
       });
       return;
     }
-    report(
+    await report(
       registerForSession({
         sessionId: session.id,
         participant: registrationParticipant,
@@ -344,9 +367,9 @@ export default function LearningLab({
     );
   }
 
-  function cancel(session) {
+  async function cancel(session) {
     if (!registrationParticipant) return;
-    report(
+    await report(
       cancelRegistration({
         sessionId: session.id,
         participantId: registrationParticipant.id,
@@ -418,8 +441,8 @@ export default function LearningLab({
         <p className="disclaimer">
           Preparation materials stay visible before you apply. Progress and
           session registration use the existing project team: a student joins
-          when Honda accepts their application. Saved in this browser only.
-          Demo identities do not sync across devices.
+          when Honda accepts their application. Shared records are stored in
+          PostgreSQL. The demo profile you select stays in this browser.
         </p>
         {mode === "student" && !isMember && (
           <div className="message message-info" role="status">
