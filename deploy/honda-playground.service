@@ -1,0 +1,16 @@
+[Unit]
+Description=Honda playground
+After=network.target
+
+[Service]
+Type=simple
+User=ec2-user
+WorkingDirectory=/opt/honda-playground
+EnvironmentFile=/opt/honda-playground/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npm start
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

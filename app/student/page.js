@@ -6,25 +6,12 @@ import { useRouter } from "next/navigation";
 import LearningLab from "../../components/LearningLab";
 import ProjectCard from "../../components/ProjectCard";
 import { CATEGORIES } from "../../data/projects";
-import {
-  getProgress,
-  getRegistrations,
-  getResources,
-  getSessions,
-} from "../../lib/learning";
+import { createApplication, loadState } from "../../lib/api";
 import {
   progressSummary,
   sessionsForParticipant,
 } from "../../lib/learning-rules";
-import {
-  createId,
-  getApplications,
-  getAvailablePositions,
-  getProjects,
-  getSelectedStudentId,
-  getStudents,
-  saveApplications,
-} from "../../lib/storage";
+import { getAvailablePositions, getSelectedStudentId } from "../../lib/storage";
 
 export default function StudentPage() {
   const router = useRouter();
@@ -44,41 +31,58 @@ export default function StudentPage() {
   const [sessions, setSessions] = useState([]);
   const [registrations, setRegistrations] = useState([]);
   const [progress, setProgress] = useState([]);
+  const [loadError, setLoadError] = useState("");
 
-  useEffect(() => {
-    const loadedProjects = getProjects();
-    const loadedStudents = getStudents();
-    const loadedApplications = getApplications();
-    let selectedId = getSelectedStudentId();
+  function applyState(state) {
+    setProjects(state.projects);
+    setApplications(state.applications);
+    setResources(state.resources);
+    setSessions(state.sessions);
+    setRegistrations(state.registrations);
+    setProgress(state.progress);
+    setSelectedStudent((current) => {
+      if (!current) return current;
+      return state.students.find((item) => item.id === current.id) || current;
+    });
+  }
 
-    if (selectedId && !loadedStudents.some((s) => s.id === selectedId)) {
-      selectedId = null;
-    }
-
-    if (!selectedId) {
-      router.replace("/student/select-profile");
+  async function reloadLearning() {
+    const result = await loadState();
+    if (!result.ok) {
+      showNotice(result.error, "error");
       return;
     }
-
-    const student =
-      loadedStudents.find((item) => item.id === selectedId) || null;
-
-    setProjects(loadedProjects);
-    setSelectedStudent(student);
-    setApplications(loadedApplications);
-    setResources(getResources());
-    setSessions(getSessions());
-    setRegistrations(getRegistrations());
-    setProgress(getProgress());
-    setReady(true);
-  }, [router]);
-
-  function reloadLearning() {
-    setResources(getResources());
-    setSessions(getSessions());
-    setRegistrations(getRegistrations());
-    setProgress(getProgress());
+    applyState(result);
   }
+
+  useEffect(() => {
+    let cancelled = false;
+    loadState().then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        setLoadError(result.error);
+        setReady(true);
+        return;
+      }
+      const selectedId = getSelectedStudentId();
+      const student = result.students.find((item) => item.id === selectedId) || null;
+      if (!student) {
+        router.replace("/student/select-profile");
+        return;
+      }
+      setProjects(result.projects);
+      setSelectedStudent(student);
+      setApplications(result.applications);
+      setResources(result.resources);
+      setSessions(result.sessions);
+      setRegistrations(result.registrations);
+      setProgress(result.progress);
+      setReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
 
   function showNotice(text, type = "info") {
     setMessage({ text, type });
@@ -153,7 +157,7 @@ export default function StudentPage() {
     setShowApplyForm(true);
   }
 
-  function submitApplication(event) {
+  async function submitApplication(event) {
     event.preventDefault();
     if (!selectedStudent || !selectedProject) return;
 
@@ -178,18 +182,16 @@ export default function StudentPage() {
       return;
     }
 
-    const newApplication = {
-      id: createId("app"),
+    const result = await createApplication({
       projectId: selectedProject.id,
       studentId: selectedStudent.id,
       message: interestMessage.trim(),
-      status: "Pending",
-      date: new Date().toISOString(),
-    };
-
-    const updated = [...applications, newApplication];
-    setApplications(updated);
-    saveApplications(updated);
+    });
+    if (!result.ok) {
+      showNotice(result.error, "error");
+      return;
+    }
+    applyState(result.state);
     setShowApplyForm(false);
     setInterestMessage("");
     showNotice("Application submitted successfully.", "success");
@@ -219,6 +221,19 @@ export default function StudentPage() {
 
   function resourceCount(projectId) {
     return resources.filter((item) => item.projectId === projectId).length;
+  }
+
+  if (loadError) {
+    return (
+      <main>
+        <div className="panel">
+          <h1 className="panel-title">Student Dashboard</h1>
+          <div className="message message-error" role="alert">
+            {loadError}
+          </div>
+        </div>
+      </main>
+    );
   }
 
   if (!ready || !selectedStudent) {
