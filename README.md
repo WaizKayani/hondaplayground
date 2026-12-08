@@ -10,7 +10,7 @@ The interface is unchanged from the local prototype. Shared records now live in 
 - React
 - JavaScript
 - Plain CSS
-- PostgreSQL, including a later AWS RDS connection through `DATABASE_URL`
+- PostgreSQL, locally for development and on private AWS RDS for the shared test site
 
 Teams are not a separate table. A team is the set of applications Honda has accepted for a project.
 
@@ -46,20 +46,15 @@ Open [http://localhost:43123](http://localhost:43123).
 
 - `npm run db:setup` creates the database named in `DATABASE_URL` if needed, applies `db/migrations`, and seeds the demo when the student table is empty.
 - `npm run db:migrate` applies migrations only.
-- `npm run db:reset` restores the original projects, students, Sarah Chen's example membership, and the Learning Lab sample. The same action is available from **Reset Demo** in the app. It clears other records for everyone using this database.
+- `npm run db:reset` restores the original projects, students, Sarah Chen's example membership, and the Learning Lab sample. Locally, the same action is available from **Reset Demo**. It clears other records for everyone using that database. The shared test server sets `DISABLE_PUBLIC_RESET=true`, so the public site rejects reset and hides the button.
 
 The selected student profile remains in this browser's `localStorage`. Reset Demo clears that selection too.
 
-## AWS RDS later
+## Shared test server
 
-Do not create AWS resources for this step. When an RDS PostgreSQL instance exists, point the server at it with the same variable and turn on TLS:
+The AWS test site, private database, update steps, restart, migrations, cost, and rollback are documented in [DEPLOYMENT.md](DEPLOYMENT.md). The server environment uses the variable names in `.env.example`. Database credentials stay in AWS Secrets Manager and in the server's uncommitted `.env`.
 
-```bash
-DATABASE_URL=postgresql://USER:PASSWORD@your-instance.region.rds.amazonaws.com:5432/honda_playground
-DATABASE_SSL=require
-```
-
-Keep that URL in the server environment, not in the repository. Then run `npm run db:migrate` against it. Set `DATABASE_SSL_REJECT_UNAUTHORIZED=false` only when the RDS certificate chain is not available to Node.
+`DATABASE_SSL=require` turns on TLS. `DATABASE_SSL_CA` points at the Amazon RDS CA bundle so Node can verify the server certificate. `RATE_LIMIT=true` limits API traffic. Set `NEXT_PUBLIC_DISABLE_RESET` and `RATE_LIMIT` before `npm run build`; Next.js includes those values in the build.
 
 ## What is stored
 
@@ -90,4 +85,6 @@ npm run build
 
 ## Deployment
 
-The previous static prototype is deployed at https://hondaplayground.vercel.app. This branch does not deploy and does not create cloud resources.
+The shared test site for this branch is https://d1phh8lcwcbv7.cloudfront.net. See [DEPLOYMENT.md](DEPLOYMENT.md) for the AWS layout and how to update it.
+
+https://hondaplayground.vercel.app is the earlier prototype. This branch does not change that Vercel project.

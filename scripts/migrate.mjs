@@ -8,6 +8,18 @@ const migrationsDir = path.join(here, "../db/migrations");
 
 loadEnv();
 
+function sqlStatements(sql) {
+  return sql
+    .split(/;\s*(?:\r?\n|$)/)
+    .map((part) => part.trim())
+    .filter((part) =>
+      part.split(/\r?\n/).some((line) => {
+        const trimmed = line.trim();
+        return trimmed && !trimmed.startsWith("--");
+      })
+    );
+}
+
 export async function migrate() {
   const { getPool } = await import("../lib/server/db.js");
   const pool = getPool();
@@ -19,7 +31,7 @@ export async function migrate() {
   `);
   const files = fs
     .readdirSync(migrationsDir)
-    .filter((name) => name.endsWith(".sql"))
+    .filter((name) => name.endsWith(".sql") && !name.startsWith("._"))
     .sort();
   for (const file of files) {
     const applied = await pool.query(
@@ -31,7 +43,9 @@ export async function migrate() {
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
-      await client.query(sql);
+      for (const statement of sqlStatements(sql)) {
+        await client.query(statement);
+      }
       await client.query("INSERT INTO schema_migrations (id) VALUES ($1)", [file]);
       await client.query("COMMIT");
       console.log(`Applied ${file}`);

@@ -464,7 +464,10 @@ export default function LearningLab({
         )}
         {showExample && (
           <p className="example-note">
-            Items marked Example are sample data. Reset Demo restores them.
+            Items marked Example are sample data.
+            {process.env.NEXT_PUBLIC_DISABLE_RESET === "true"
+              ? ""
+              : " Reset Demo restores them."}
           </p>
         )}
       </div>

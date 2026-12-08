@@ -25,7 +25,13 @@ export default function AppShell({ children }) {
 
   return (
     <>
-      <Header onResetDemo={handleResetDemo} />
+      <Header
+        onResetDemo={
+          process.env.NEXT_PUBLIC_DISABLE_RESET === "true"
+            ? null
+            : handleResetDemo
+        }
+      />
       {children}
     </>
   );
